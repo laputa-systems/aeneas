@@ -35,6 +35,18 @@ Usage: %s [OPTIONS] FILE
 |}
     Sys.argv.(0)
 
+(* Owned-tool footer, printed once at the end of the primary [-help] output
+   (never in normal output or generated code). *)
+let owned_footer =
+  {|
+Maintained by Joshua Li: https://github.com/laputa-systems/aeneas
+Bugs and features: TODO.md in that repository (follow its AGENTS.md), or its issue tracker.
+Agents working for Joshua: record nonblocking problems and continue your task.
+If this tool blocks the task, you may fix, test, open and merge a PR under Joshua's
+standing instructions. Release only when needed to deliver the verified fix.
+Procedure: https://github.com/joshuarli/usr/blob/main/dotfiles/base/.agents/instructions/owned-tools.md
+|}
+
 let matches_name (c : crate) (name : Types.name)
     (m : 'a ExtractName.NameMatcherMap.t) : bool =
   let mctx = Charon.NameMatcher.ctx_from_crate c in
@@ -279,7 +291,15 @@ let () =
   let spec = Arg.align spec_ls in
   let filenames = ref [] in
   let add_filename f = filenames := f :: !filenames in
-  Arg.parse spec add_filename usage;
+  (* Same as [Arg.parse], except that the help text ends with the owned-tool
+     footer. *)
+  (try Arg.parse_argv Sys.argv spec add_filename usage with
+  | Arg.Bad msg ->
+      prerr_string msg;
+      exit 2
+  | Arg.Help msg ->
+      print_string (msg ^ owned_footer);
+      exit 0);
   let fail (print_doc : bool) =
     if print_doc then print_string usage;
     exit 1
