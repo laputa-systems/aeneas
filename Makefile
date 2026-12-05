@@ -223,6 +223,18 @@ timed-lean:
 nix:
 	nix build && nix flake check
 
+NIX_IMAGE ?= nixos/nix:2.36.0@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470
+NIX_DOCKER_FLAGS ?=
+NIX_CI_OPTIONS = --extra-experimental-features 'nix-command flakes' \
+  --option max-jobs auto \
+  --option extra-substituters https://hacl.cachix.org \
+  --option extra-trusted-public-keys hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+
+.PHONY: test-ci
+test-ci:
+	docker run --rm $(NIX_DOCKER_FLAGS) -v "$(CURDIR):/src:ro" -w /src $(NIX_IMAGE) \
+	  nix $(NIX_CI_OPTIONS) build --no-link -L .#checks.x86_64-linux.aeneas-tests
+
 .PHONY: nix-aeneas-tests
 nix-aeneas-tests:
 	nix build .#checks.x86_64-linux.aeneas-tests --show-trace -L
