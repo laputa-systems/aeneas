@@ -233,7 +233,7 @@ NIX_CI_OPTIONS = --extra-experimental-features 'nix-command flakes' \
 .PHONY: test-ci
 test-ci:
 	docker run --rm $(NIX_DOCKER_FLAGS) -v "$(CURDIR):/src:ro" -w /src $(NIX_IMAGE) \
-	  nix $(NIX_CI_OPTIONS) build --no-link -L .#checks.x86_64-linux.aeneas-tests
+	  nix $(NIX_CI_OPTIONS) build --no-link -L path:/src#checks.x86_64-linux.aeneas-tests
 
 .PHONY: nix-aeneas-tests
 nix-aeneas-tests:
