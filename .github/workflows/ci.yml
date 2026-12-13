@@ -46,7 +46,7 @@ jobs:
           name: hacl
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - run: nix build -L .#checks.x86_64-linux.aeneas-check-tidiness
       - run: nix build -L .#checks.x86_64-linux.check-charon-pin
       - run: nix build -L .#aeneas
@@ -56,7 +56,7 @@ jobs:
     needs: [select-runner]
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
       - id: lean_cache_key
@@ -107,13 +107,13 @@ jobs:
     steps:
       - *install_nix
       - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - if: >-
           needs.diff_lean_files.outputs.check_lean == 'true' ||
           needs.diff_lean_files.outputs.check_extract_builtin == 'true' ||
           needs.diff_lean_files.outputs.check_lean_keywords == 'true'
         # Cache only our own build outputs: the dependencies come from `lake exe cache get`.
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: &lean_build_paths |
             backends/lean/.lake/build/lib
@@ -154,7 +154,7 @@ jobs:
       - if: >-
           needs.diff_lean_files.outputs.check_lean == 'true' &&
           (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: *lean_build_paths
           key: ${{ needs.diff_lean_files.outputs.lean_cache_key }}
@@ -165,7 +165,7 @@ jobs:
     steps:
       - *install_nix
       - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
       - run: nix develop --command ./scripts/ci-check-charon-pin-is-forward.sh
@@ -176,7 +176,7 @@ jobs:
     steps:
       - *install_nix
       - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
       - run: nix develop --command ./scripts/ci-check-charon-pin-is-merged.sh
@@ -187,6 +187,6 @@ jobs:
     steps:
       - *install_nix
       - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - run: nix build '.?dir=docs/user'#book
         # TODO: test the Lean examples code via nix build '.?dir=docs/user'#test or something similar.
