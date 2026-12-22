@@ -25,11 +25,33 @@ defaults:
     shell: bash -euo pipefail {0}
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-26.04
+    permissions: {}
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .github/scripts/path_filter.py
+      - name: test workflow scripts
+        run: python3 .github/scripts/workflow_scripts_test.py
+
   select-runner:
     uses: ./.github/workflows/select-runner.yml
 
   nix:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - &install_nix # YAML anchor to reduce duplication
@@ -55,7 +77,8 @@ jobs:
       - run: nix build -L .#checks.x86_64-linux.default
 
   diff_lean_files:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -104,7 +127,8 @@ jobs:
       lean_cache_prefix: ${{ steps.lean_cache_key.outputs.prefix }}
 
   lean:
-    needs: [select-runner, diff_lean_files]
+    needs: [changes, select-runner, diff_lean_files]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
@@ -162,7 +186,8 @@ jobs:
           key: ${{ needs.diff_lean_files.outputs.lean_cache_key }}
 
   charon-pin-is-forward:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
@@ -173,7 +198,8 @@ jobs:
       - run: nix develop --command ./scripts/ci-check-charon-pin-is-forward.sh
 
   charon-pin-is-merged:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
@@ -184,7 +210,8 @@ jobs:
       - run: nix develop --command ./scripts/ci-check-charon-pin-is-merged.sh
 
   userdocs:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
@@ -192,3 +219,28 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - run: nix build '.?dir=docs/user'#book
         # TODO: test the Lean examples code via nix build '.?dir=docs/user'#test or something similar.
+
+  all:
+    name: all
+    if: always()
+    needs:
+      - changes
+      - select-runner
+      - nix
+      - diff_lean_files
+      - lean
+      - charon-pin-is-forward
+      - charon-pin-is-merged
+      - userdocs
+    runs-on: ubuntu-26.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: check results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/check_needs.py
