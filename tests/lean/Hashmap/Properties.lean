@@ -213,9 +213,9 @@ theorem new_with_capacity_spec
   step as ⟨ i1 ⟩
   step as ⟨ i2 ⟩
   simp [inv, inv_load]
-  have : (Slots.al_v slots).length = 0 := by
-    have := forall_nil_imp_flatten_len_zero (slots.val.map AList.v) (by grind)
-    grind
+  have Hempty : Slots.al_v slots = [] :=
+    forall_nil_imp_flatten_len_zero (slots.val.map AList.v) (by grind)
+  have : (Slots.al_v slots).length = 0 := by simp [Hempty]
   have : 0 < slots.val.length := by scalar_tac
   have : slots_t_inv slots := by
     simp [slots_t_inv, slot_t_inv]
@@ -224,12 +224,13 @@ theorem new_with_capacity_spec
     simp at this
     simp_all
   split_conjs <;> try grind
-  · grind [al_v, v]
-  · simp_all [alloc.vec.Vec.len]
-  · grind [al_v, v]
-  · grind [HashMap.v]
-  · simp [lookup]
-    grind
+  all_goals
+    first
+    | exact Hempty
+    | (simp_all [alloc.vec.Vec.len, al_v, v]; done)
+    | grind [al_v, v]
+    | grind [HashMap.v]
+    | (simp [lookup]; grind)
 
 @[step]
 theorem new_spec (α : Type) :
