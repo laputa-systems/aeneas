@@ -19,6 +19,7 @@ concurrency:
 
 env:
   HAS_CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN != '' }}
+  HAS_NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY != '' }}
 
 defaults:
   run:
@@ -52,6 +53,8 @@ jobs:
   nix:
     needs: [changes, select-runner]
     if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - &install_nix # YAML anchor to reduce duplication
@@ -61,7 +64,7 @@ jobs:
         with:
           extra_nix_config: |
             extra-substituters = https://hacl.cachix.org
-            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c= laputa-systems-aeneas-1:fICCLwK4Qy05JSU+2ae08we6U244+MozueQyzOPFPYc=
       - &setup_cachix_push
         name: Set up Cachix push
         if: ${{ runner.environment == 'github-hosted' && env.HAS_CACHIX_AUTH_TOKEN == 'true' }}
@@ -71,6 +74,26 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # No public binary cache serves the pinned F*, Z3 and Charon, and only the flake selects them.
+      - id: nix_inputs
+        uses: actions/cache/restore@v6.1.0
+        with: &nix_inputs_cache
+          path: .nix-inputs
+          key: nix-inputs-signed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+      - &import_nix_inputs
+        if: steps.nix_inputs.outputs.cache-hit == 'true'
+        # `--all` loses the path names, so the daemon receives paths before their references.
+        run: >-
+          sed -n 's/^StorePath: //p' .nix-inputs/*.narinfo | nix copy --stdin --from "file://$PWD/.nix-inputs"
+      - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
+        env:
+          NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
+        run: nix copy -L --inputs-from . --to "file://$PWD/.nix-inputs?compression=zstd&secret-key="<(printf '%s' "$NIX_CACHE_SIGNING_KEY") .#charon .#charon-ml fstar#fstar
+      - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
+        uses: actions/cache/save@v6.1.0
+        with: *nix_inputs_cache
       - run: nix build -L .#checks.x86_64-linux.aeneas-check-tidiness
       - run: nix build -L .#checks.x86_64-linux.check-charon-pin
       - run: nix build -L .#aeneas
@@ -129,11 +152,23 @@ jobs:
   lean:
     needs: [changes, select-runner, diff_lean_files]
     if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
       - *setup_cachix_push
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - if: >-
+          needs.diff_lean_files.outputs.check_lean == 'true' ||
+          needs.diff_lean_files.outputs.check_extract_builtin == 'true' ||
+          needs.diff_lean_files.outputs.check_lean_keywords == 'true'
+        id: nix_inputs
+        uses: actions/cache/restore@v6.1.0
+        with: *nix_inputs_cache
+      - *import_nix_inputs
       - if: >-
           needs.diff_lean_files.outputs.check_lean == 'true' ||
           needs.diff_lean_files.outputs.check_extract_builtin == 'true' ||
