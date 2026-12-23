@@ -84,7 +84,9 @@ jobs:
           key: nix-inputs-signed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
       - &import_nix_inputs
         if: steps.nix_inputs.outputs.cache-hit == 'true'
-        run: nix copy --all --from "file://$PWD/.nix-inputs"
+        # `--all` loses the path names, so the daemon receives paths before their references.
+        run: >-
+          sed -n 's/^StorePath: //p' .nix-inputs/*.narinfo | nix copy --stdin --from "file://$PWD/.nix-inputs"
       - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
         env:
           NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
