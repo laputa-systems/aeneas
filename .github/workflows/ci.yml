@@ -188,26 +188,28 @@ jobs:
   charon-pin-is-forward:
     needs: [changes, select-runner]
     if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
-      - *install_nix
-      - *setup_cachix_push
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
-      - run: nix develop --command ./scripts/ci-check-charon-pin-is-forward.sh
+          persist-credentials: false
+      - run: ./scripts/ci-check-charon-pin-is-forward.sh
 
   charon-pin-is-merged:
     needs: [changes, select-runner]
     if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
-      - *install_nix
-      - *setup_cachix_push
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
-      - run: nix develop --command ./scripts/ci-check-charon-pin-is-merged.sh
+          persist-credentials: false
+      - run: ./scripts/ci-check-charon-pin-is-merged.sh
 
   userdocs:
     needs: [changes, select-runner]
