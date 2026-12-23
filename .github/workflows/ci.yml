@@ -19,6 +19,7 @@ concurrency:
 
 env:
   HAS_CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN != '' }}
+  HAS_NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY != '' }}
 
 defaults:
   run:
@@ -63,7 +64,7 @@ jobs:
         with:
           extra_nix_config: |
             extra-substituters = https://hacl.cachix.org
-            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c= laputa-systems-aeneas-1:fICCLwK4Qy05JSU+2ae08we6U244+MozueQyzOPFPYc=
       - &setup_cachix_push
         name: Set up Cachix push
         if: ${{ runner.environment == 'github-hosted' && env.HAS_CACHIX_AUTH_TOKEN == 'true' }}
@@ -80,13 +81,15 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with: &nix_inputs_cache
           path: .nix-inputs
-          key: nix-inputs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          key: nix-inputs-signed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
       - &import_nix_inputs
         if: steps.nix_inputs.outputs.cache-hit == 'true'
-        run: nix copy --all --no-check-sigs --from "file://$PWD/.nix-inputs"
-      - if: steps.nix_inputs.outputs.cache-hit != 'true'
-        run: nix copy -L --inputs-from . --to "file://$PWD/.nix-inputs?compression=zstd" .#charon .#charon-ml fstar#fstar
-      - if: steps.nix_inputs.outputs.cache-hit != 'true'
+        run: nix copy --all --from "file://$PWD/.nix-inputs"
+      - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
+        env:
+          NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
+        run: nix copy -L --inputs-from . --to "file://$PWD/.nix-inputs?compression=zstd&secret-key="<(printf '%s' "$NIX_CACHE_SIGNING_KEY") .#charon .#charon-ml fstar#fstar
+      - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
         uses: actions/cache/save@v6.1.0
         with: *nix_inputs_cache
       - run: nix build -L .#checks.x86_64-linux.aeneas-check-tidiness
