@@ -228,7 +228,7 @@ NIX_DOCKER_FLAGS ?=
 NIX_CI_OPTIONS = --extra-experimental-features 'nix-command flakes' \
   --option max-jobs auto \
   --option extra-substituters https://hacl.cachix.org \
-  --option extra-trusted-public-keys hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+  --option extra-trusted-public-keys 'hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c= laputa-systems-aeneas-1:fICCLwK4Qy05JSU+2ae08we6U244+MozueQyzOPFPYc='
 
 .PHONY: test-ci
 test-ci:

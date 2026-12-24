@@ -26,7 +26,7 @@ jobs:
     outputs:
       tag_name: ${{ steps.tag.outputs.tag_name }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
       - name: Generate Tag
         id: tag
         run: |
@@ -43,7 +43,7 @@ jobs:
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ steps.tag.outputs.tag_name }}
           prerelease: true
@@ -75,11 +75,11 @@ jobs:
             nix_machine: false
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
 
       - name: Install nix
         if: ${{ !matrix.nix_machine }}
-        uses: nixbuild/nix-quick-install-action@5bb6a3b3abe66fd09bbf250dce8ada94f856a703 # v30
+        uses: nixbuild/nix-quick-install-action@v30
         with:
           nix_conf: |
             keep-env-derivations = true
@@ -90,7 +90,7 @@ jobs:
       - name: Restore Nix Cache
         if: ${{ !matrix.nix_machine }}
         id: restore-nix-cache
-        uses: nix-community/cache-nix-action/restore@135667ec418502fa5a3598af6fb9eb733888ce6a # v6
+        uses: nix-community/cache-nix-action/restore@v6.1.3
         with:
           primary-key: ${{ matrix.os }}-release-${{ hashFiles('**/flake.lock') }}
           # if there's no cache hit, restore a cache by this prefix
@@ -123,7 +123,7 @@ jobs:
         run: echo "hash=$(nix-hash --flat --type sha256 dist_staging/backends/lean/lake-manifest.json)" >> "$GITHUB_OUTPUT"
 
       - name: Cache Lean dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: dist_staging/backends/lean/.lake
           key: ${{ matrix.os }}-lean-${{ steps.hash-lean-dependencies.outputs.hash }}
@@ -143,7 +143,7 @@ jobs:
           fi
 
       - name: Upload Lean oleans
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ needs.prepare.outputs.tag_name }}
           files: dist_staging/backends/lean/.lake/lean-build-aeneas-*.tar.gz
@@ -178,14 +178,14 @@ jobs:
           fi
 
       - name: Upload Artifact
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ needs.prepare.outputs.tag_name }}
           files: ${{ matrix.artifact_name }}.tar.gz
 
       - name: Save Nix Cache
         if: ${{ always() && !matrix.nix_machine }}
-        uses: nix-community/cache-nix-action/save@135667ec418502fa5a3598af6fb9eb733888ce6a # v6
+        uses: nix-community/cache-nix-action/save@v6.1.3
         with:
           primary-key: ${{ steps.restore-nix-cache.outputs.primary-key }}
           gc-max-store-size: 2G
@@ -201,7 +201,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
 
       - name: Generate Zulip Message
         env:
@@ -212,7 +212,7 @@ jobs:
         run: python3 ./scripts/ci-release-message.py | tee "$GITHUB_ENV"
 
       - name: Send Zulip Release Summary
-        uses: slackapi/slack-github-action@6c661ce58804a1a20f6dc5fbee7f0381b469e001 # v1.25.0
+        uses: slackapi/slack-github-action@v1.25.0
         with:
           payload: |
             { "text": ${{ toJSON(env.MSG) }} }
@@ -221,7 +221,7 @@ jobs:
 
       - name: Send Zulip Error Message
         if: ${{ failure() }}
-        uses: slackapi/slack-github-action@6c661ce58804a1a20f6dc5fbee7f0381b469e001 # v1.25.0
+        uses: slackapi/slack-github-action@v1.25.0
         with:
           payload: |
             { "text": "Unexpected Error: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" }
