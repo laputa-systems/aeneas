@@ -3,7 +3,7 @@ open Lake DSL
 
 -- Important: mathlib imports std4 and quote4: we mustn't add a `require std4` line
 require mathlib from git
-  "https://github.com/leanprover-community/mathlib4.git" @ "v4.36.0"
+  "https://github.com/leanprover-community/mathlib4.git" @ "58f6e1abecd1dd1ec62c854c5c1d0aa266502bcf"
 
 package «aeneas» where
   preferReleaseBuild := true

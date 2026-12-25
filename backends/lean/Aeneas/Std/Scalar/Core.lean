@@ -9,6 +9,7 @@ public import Aeneas.Data.Nat
 public import Aeneas.Data.Int
 public meta import Aeneas.Tactic.Simp.SimpLists.Init
 public import AeneasMeta.BvEnumToBitVec
+import Mathlib.Tactic.Eqns
 public section
 
 namespace Aeneas
@@ -92,65 +93,86 @@ complex expressions (for instance by trying to reduce an expression like `2^128`
 is extremely expensive).
 -/
 
+-- Keep scalar bounds opaque to the kernel while preserving their named unfolding lemmas.
+local macro "scalar_bound " name:ident " : " type:term " := " rhs:term : command => do
+  let eqn := Lean.mkIdentFrom name (name.getId.appendAfter "_def")
+  `(def scalarBoundValue : $type := $rhs
+    opaque scalarBoundOpaque : Subtype (Eq scalarBoundValue) := ⟨_, rfl⟩
+    def $name : $type := Subtype.val scalarBoundOpaque
+    theorem $eqn : $name = $rhs := (Subtype.property scalarBoundOpaque).symm
+    attribute [irreducible] $name scalarBoundValue
+    attribute [eqns $eqn] $name)
+
+local macro "scalar_bound " name:ident "(" binder:ident " : " domain:term ")" " : "
+    type:term " := " rhs:term : command => do
+  let eqn := Lean.mkIdentFrom name (name.getId.appendAfter "_def")
+  `(def scalarBoundValue ($binder : $domain) : $type := $rhs
+    opaque scalarBoundOpaque : Subtype (Eq scalarBoundValue) := ⟨_, rfl⟩
+    def $name : ($binder : $domain) → $type := Subtype.val scalarBoundOpaque
+    theorem $eqn ($binder : $domain) : $name $binder = $rhs :=
+      congrFun (Subtype.property scalarBoundOpaque).symm $binder
+    attribute [irreducible] $name scalarBoundValue
+    attribute [eqns $eqn] $name)
+
 @[expose] section
 
-irreducible_def UScalar.max (ty : UScalarTy) : Nat := 2^ty.numBits-1
-irreducible_def IScalar.min (ty : IScalarTy) : Int := -2^(ty.numBits - 1)
-irreducible_def IScalar.max (ty : IScalarTy) : Int := 2^(ty.numBits - 1)-1
+scalar_bound UScalar.max (ty : UScalarTy) : Nat := 2^ty.numBits-1
+scalar_bound IScalar.min (ty : IScalarTy) : Int := -2^(ty.numBits - 1)
+scalar_bound IScalar.max (ty : IScalarTy) : Int := 2^(ty.numBits - 1)-1
 
-irreducible_def UScalar.size (ty : UScalarTy) : Nat := 2^ty.numBits
-irreducible_def IScalar.size (ty : IScalarTy) : Int := 2^ty.numBits
+scalar_bound UScalar.size (ty : UScalarTy) : Nat := 2^ty.numBits
+scalar_bound IScalar.size (ty : IScalarTy) : Int := 2^ty.numBits
 
 /-! ## Num Bits -/
-irreducible_def U8.numBits    : Nat := UScalarTy.U8.numBits
-irreducible_def U16.numBits   : Nat := UScalarTy.U16.numBits
-irreducible_def U32.numBits   : Nat := UScalarTy.U32.numBits
-irreducible_def U64.numBits   : Nat := UScalarTy.U64.numBits
-irreducible_def U128.numBits  : Nat := UScalarTy.U128.numBits
-irreducible_def Usize.numBits : Nat := UScalarTy.Usize.numBits
+scalar_bound U8.numBits    : Nat := UScalarTy.U8.numBits
+scalar_bound U16.numBits   : Nat := UScalarTy.U16.numBits
+scalar_bound U32.numBits   : Nat := UScalarTy.U32.numBits
+scalar_bound U64.numBits   : Nat := UScalarTy.U64.numBits
+scalar_bound U128.numBits  : Nat := UScalarTy.U128.numBits
+scalar_bound Usize.numBits : Nat := UScalarTy.Usize.numBits
 
-irreducible_def I8.numBits    : Nat := IScalarTy.I8.numBits
-irreducible_def I16.numBits   : Nat := IScalarTy.I16.numBits
-irreducible_def I32.numBits   : Nat := IScalarTy.I32.numBits
-irreducible_def I64.numBits   : Nat := IScalarTy.I64.numBits
-irreducible_def I128.numBits  : Nat := IScalarTy.I128.numBits
-irreducible_def Isize.numBits : Nat := IScalarTy.Isize.numBits
+scalar_bound I8.numBits    : Nat := IScalarTy.I8.numBits
+scalar_bound I16.numBits   : Nat := IScalarTy.I16.numBits
+scalar_bound I32.numBits   : Nat := IScalarTy.I32.numBits
+scalar_bound I64.numBits   : Nat := IScalarTy.I64.numBits
+scalar_bound I128.numBits  : Nat := IScalarTy.I128.numBits
+scalar_bound Isize.numBits : Nat := IScalarTy.Isize.numBits
 
 /-! ## Bounds -/
-irreducible_def U8.max    : Nat := 2^U8.numBits - 1
-irreducible_def U16.max   : Nat := 2^U16.numBits - 1
-irreducible_def U32.max   : Nat := 2^U32.numBits - 1
-irreducible_def U64.max   : Nat := 2^U64.numBits - 1
-irreducible_def U128.max  : Nat := 2^U128.numBits - 1
-irreducible_def Usize.max : Nat := 2^Usize.numBits - 1
+scalar_bound U8.max    : Nat := 2^U8.numBits - 1
+scalar_bound U16.max   : Nat := 2^U16.numBits - 1
+scalar_bound U32.max   : Nat := 2^U32.numBits - 1
+scalar_bound U64.max   : Nat := 2^U64.numBits - 1
+scalar_bound U128.max  : Nat := 2^U128.numBits - 1
+scalar_bound Usize.max : Nat := 2^Usize.numBits - 1
 
-irreducible_def I8.min    : Int := -2^(I8.numBits - 1)
-irreducible_def I8.max    : Int := 2^(I8.numBits - 1) - 1
-irreducible_def I16.min   : Int := -2^(I16.numBits - 1)
-irreducible_def I16.max   : Int := 2^(I16.numBits - 1) - 1
-irreducible_def I32.min   : Int := -2^(I32.numBits - 1)
-irreducible_def I32.max   : Int := 2^(I32.numBits - 1) - 1
-irreducible_def I64.min   : Int := -2^(I64.numBits - 1)
-irreducible_def I64.max   : Int := 2^(I64.numBits - 1) - 1
-irreducible_def I128.min  : Int := -2^(I128.numBits - 1)
-irreducible_def I128.max  : Int := 2^(I128.numBits - 1) - 1
-irreducible_def Isize.min : Int := -2^(Isize.numBits - 1)
-irreducible_def Isize.max : Int := 2^(Isize.numBits - 1) - 1
+scalar_bound I8.min    : Int := -2^(I8.numBits - 1)
+scalar_bound I8.max    : Int := 2^(I8.numBits - 1) - 1
+scalar_bound I16.min   : Int := -2^(I16.numBits - 1)
+scalar_bound I16.max   : Int := 2^(I16.numBits - 1) - 1
+scalar_bound I32.min   : Int := -2^(I32.numBits - 1)
+scalar_bound I32.max   : Int := 2^(I32.numBits - 1) - 1
+scalar_bound I64.min   : Int := -2^(I64.numBits - 1)
+scalar_bound I64.max   : Int := 2^(I64.numBits - 1) - 1
+scalar_bound I128.min  : Int := -2^(I128.numBits - 1)
+scalar_bound I128.max  : Int := 2^(I128.numBits - 1) - 1
+scalar_bound Isize.min : Int := -2^(Isize.numBits - 1)
+scalar_bound Isize.max : Int := 2^(Isize.numBits - 1) - 1
 
 /-! ## Size -/
-irreducible_def U8.size    : Nat := 2^U8.numBits
-irreducible_def U16.size   : Nat := 2^U16.numBits
-irreducible_def U32.size   : Nat := 2^U32.numBits
-irreducible_def U64.size   : Nat := 2^U64.numBits
-irreducible_def U128.size  : Nat := 2^U128.numBits
-irreducible_def Usize.size : Nat := 2^Usize.numBits
+scalar_bound U8.size    : Nat := 2^U8.numBits
+scalar_bound U16.size   : Nat := 2^U16.numBits
+scalar_bound U32.size   : Nat := 2^U32.numBits
+scalar_bound U64.size   : Nat := 2^U64.numBits
+scalar_bound U128.size  : Nat := 2^U128.numBits
+scalar_bound Usize.size : Nat := 2^Usize.numBits
 
-irreducible_def I8.size    : Nat := 2^I8.numBits
-irreducible_def I16.size   : Nat := 2^I16.numBits
-irreducible_def I32.size   : Nat := 2^I32.numBits
-irreducible_def I64.size   : Nat := 2^I64.numBits
-irreducible_def I128.size  : Nat := 2^I128.numBits
-irreducible_def Isize.size : Nat := 2^Isize.numBits
+scalar_bound I8.size    : Nat := 2^I8.numBits
+scalar_bound I16.size   : Nat := 2^I16.numBits
+scalar_bound I32.size   : Nat := 2^I32.numBits
+scalar_bound I64.size   : Nat := 2^I64.numBits
+scalar_bound I128.size  : Nat := 2^I128.numBits
+scalar_bound Isize.size : Nat := 2^Isize.numBits
 
 /-! ## "Reduced" Constants -/
 /-! ### Size -/
