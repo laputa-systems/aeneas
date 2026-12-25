@@ -1,0 +1,43 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # `ci.yml` saves this signed store. Without it the check rebuilds Charon.
+      - id: nix_inputs
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .nix-inputs
+          key: nix-inputs-signed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Nix copies the whole checkout into its store.
+      - if: steps.nix_inputs.outputs.cache-hit == 'true'
+        run: mv .nix-inputs "$RUNNER_TEMP/nix-inputs"
+      - name: test
+        env:
+          NIX_DOCKER_FLAGS: >-
+            ${{ steps.nix_inputs.outputs.cache-hit == 'true' &&
+            format('-v {0}/nix-inputs:/nix-inputs:ro -e "NIX_CONFIG=extra-substituters = file:///nix-inputs"', runner.temp) || '' }}
+        run: make test-ci

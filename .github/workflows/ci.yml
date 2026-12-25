@@ -14,20 +14,47 @@ on:
 # One concurrency group per PR. On `main` no run is cancelled to avoid the risk of a cache-building
 # run being cancelled by one that doesn't build cache.
 concurrency:
-  group: >-
-    ${{ github.workflow }}-${{ github.event.pull_request.number ||
-    (github.ref == 'refs/heads/main' && github.run_id) || github.ref }}
+  group: "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
   cancel-in-progress: true
 
 env:
   HAS_CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN != '' }}
+  HAS_NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY != '' }}
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-26.04
+    permissions: {}
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .github/scripts/path_filter.py
+      - name: test workflow scripts
+        run: python3 .github/scripts/workflow_scripts_test.py
+
   select-runner:
     uses: ./.github/workflows/select-runner.yml
 
   nix:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - &install_nix # YAML anchor to reduce duplication
@@ -37,7 +64,7 @@ jobs:
         with:
           extra_nix_config: |
             extra-substituters = https://hacl.cachix.org
-            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c= laputa-systems-aeneas-1:fICCLwK4Qy05JSU+2ae08we6U244+MozueQyzOPFPYc=
       - &setup_cachix_push
         name: Set up Cachix push
         if: ${{ runner.environment == 'github-hosted' && env.HAS_CACHIX_AUTH_TOKEN == 'true' }}
@@ -46,17 +73,38 @@ jobs:
           name: hacl
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # No public binary cache serves the pinned F*, Z3 and Charon, and only the flake selects them.
+      - id: nix_inputs
+        uses: actions/cache/restore@v6.1.0
+        with: &nix_inputs_cache
+          path: .nix-inputs
+          key: nix-inputs-signed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+      - &import_nix_inputs
+        if: steps.nix_inputs.outputs.cache-hit == 'true'
+        # `--all` loses the path names, so the daemon receives paths before their references.
+        run: >-
+          sed -n 's/^StorePath: //p' .nix-inputs/*.narinfo | nix copy --stdin --from "file://$PWD/.nix-inputs"
+      - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
+        env:
+          NIX_CACHE_SIGNING_KEY: ${{ secrets.NIX_CACHE_SIGNING_KEY }}
+        run: nix copy -L --inputs-from . --to "file://$PWD/.nix-inputs?compression=zstd&secret-key="<(printf '%s' "$NIX_CACHE_SIGNING_KEY") .#charon .#charon-ml fstar#fstar
+      - if: steps.nix_inputs.outputs.cache-hit != 'true' && env.HAS_NIX_CACHE_SIGNING_KEY == 'true'
+        uses: actions/cache/save@v6.1.0
+        with: *nix_inputs_cache
       - run: nix build -L .#checks.x86_64-linux.aeneas-check-tidiness
       - run: nix build -L .#checks.x86_64-linux.check-charon-pin
       - run: nix build -L .#aeneas
       - run: nix build -L .#checks.x86_64-linux.default
 
   diff_lean_files:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
       - id: lean_cache_key
@@ -102,18 +150,31 @@ jobs:
       lean_cache_prefix: ${{ steps.lean_cache_key.outputs.prefix }}
 
   lean:
-    needs: [select-runner, diff_lean_files]
+    needs: [changes, select-runner, diff_lean_files]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
       - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - if: >-
+          needs.diff_lean_files.outputs.check_lean == 'true' ||
+          needs.diff_lean_files.outputs.check_extract_builtin == 'true' ||
+          needs.diff_lean_files.outputs.check_lean_keywords == 'true'
+        id: nix_inputs
+        uses: actions/cache/restore@v6.1.0
+        with: *nix_inputs_cache
+      - *import_nix_inputs
       - if: >-
           needs.diff_lean_files.outputs.check_lean == 'true' ||
           needs.diff_lean_files.outputs.check_extract_builtin == 'true' ||
           needs.diff_lean_files.outputs.check_lean_keywords == 'true'
         # Cache only our own build outputs: the dependencies come from `lake exe cache get`.
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: &lean_build_paths |
             backends/lean/.lake/build/lib
@@ -154,39 +215,69 @@ jobs:
       - if: >-
           needs.diff_lean_files.outputs.check_lean == 'true' &&
           (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: *lean_build_paths
           key: ${{ needs.diff_lean_files.outputs.lean_cache_key }}
 
   charon-pin-is-forward:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
-      - *install_nix
-      - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
-      - run: nix develop --command ./scripts/ci-check-charon-pin-is-forward.sh
+          persist-credentials: false
+      - run: ./scripts/ci-check-charon-pin-is-forward.sh
 
   charon-pin-is-merged:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
-      - *install_nix
-      - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # deep clone in order to get access to other commits
-      - run: nix develop --command ./scripts/ci-check-charon-pin-is-merged.sh
+          persist-credentials: false
+      - run: ./scripts/ci-check-charon-pin-is-merged.sh
 
   userdocs:
-    needs: [select-runner]
+    needs: [changes, select-runner]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ fromJSON(needs.select-runner.outputs.runs_on) }}
     steps:
       - *install_nix
       - *setup_cachix_push
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - run: nix build '.?dir=docs/user'#book
         # TODO: test the Lean examples code via nix build '.?dir=docs/user'#test or something similar.
+
+  all:
+    name: all
+    if: always()
+    needs:
+      - changes
+      - select-runner
+      - nix
+      - diff_lean_files
+      - lean
+      - charon-pin-is-forward
+      - charon-pin-is-merged
+      - userdocs
+    runs-on: ubuntu-26.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: check results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/check_needs.py

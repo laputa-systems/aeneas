@@ -80,3 +80,9 @@ nohup.out
 */.#*
 *.smt2
 .DS_Store
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.tox/
+.venv/
+__pycache__/
