@@ -8,6 +8,8 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'cachix/cachix-action@v17'
         - 'cachix/install-nix-action@v31'
+    '.github/workflows/fleet-policy.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/test.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
