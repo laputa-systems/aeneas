@@ -6,6 +6,7 @@ on:
   # Run the check for any pull request. The check is run on a merge between the
   # PR commit and the `main` branch at the time of running the check.
   pull_request:
+    paths-ignore: [work/**, .github/workflows/fleet-policy.yml]
   # Runs the check when a PR is added to the merge queue.
   merge_group:
   # Makes it possible to run the forkflow by hand from GItHub's interface.
